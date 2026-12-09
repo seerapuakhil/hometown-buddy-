@@ -75,6 +75,18 @@ function tripV(){const t=T.get(tid);if(!t)return listV();const mine=t.riders.inc
  const s=sim(t);if(s.length)h+=`<h3>Also going to ${esc(t.to)} around this date</h3>`+s.map(card).join("");
  return h+`<h2>Trip chat</h2><div class="chat" id="chat">${msgs.length?msgs.filter(m=>!bl().includes(m.uid)).map(m=>`<div class="msg${m.uid===U.uid?" me":""}"><small>${esc(m.name)}</small>${esc(m.text)}</div>`).join(""):'<p class="mut">No messages yet. Say hi and plan where to meet.</p>'}</div><div class="send"><input id="msg" placeholder="Type a message" onkeydown="if(event.key==='Enter')sendM()"><button class="btn" onclick="sendM()">Send</button></div><p class="note">Safety: meet at the station or bus stop, and share your trip details with family.</p>`}
 
+function profileV(){
+ const td=new Date().toISOString().slice(0,10),sc=score(U.uid);
+ const mine=[...T.values()].filter(t=>t.riders.includes(U.uid)).sort((a,b)=>(a.date+a.time<b.date+b.time?-1:1));
+ const up=mine.filter(t=>t.date>=td),past=mine.filter(t=>t.date<td).reverse();
+ const bd={};mine.forEach(t=>t.riders.forEach(u=>{if(u!==U.uid){bd[u]=bd[u]||{n:t.names[u]||"?",c:0,u};bd[u].c++}}));
+ const bl2=Object.values(bd).sort((a,b)=>b.c-a.c);
+ return`<button class="link" onclick="go('list')">← Back</button><h2>My profile</h2><div class="card"><p class="route">${esc(P.name)}</p><p class="mut">${esc(U.email)}</p><p class="mut">${esc(P.gender)}</p><p class="mut">Rating: ${sc.n?`★${sc.a.toFixed(1)} from ${sc.n} rating${sc.n>1?"s":""}`:"no ratings yet"}</p><p class="mut">${mine.length} trip${mine.length===1?"":"s"} · ${bl2.length} travel buddies</p></div>`
+ +(mine.length?`<h3>My first trip</h3>${card(mine[0])}`:'<p class="mut">You haven’t joined any trips yet. Post your first one!</p>')
+ +(up.length?`<h3>Upcoming trips</h3>${up.map(card).join("")}`:"")
+ +(past.length?`<h3>Past trips</h3>${past.map(card).join("")}`:"")
+ +(bl2.length?`<h3>People I’ve travelled with</h3><div class="card">${bl2.map(b=>{const r=score(b.u);return`<div class="rate"><span>${esc(b.n)}${r.n?` ★${r.a.toFixed(1)}`:""}</span><span class="mut">${b.c} trip${b.c>1?"s":""} together</span></div>`}).join("")}</div>`:"")}
+
 // ----- Actions -----
 async function doAuth(){const e=v("em").toLowerCase(),p=$("pw").value,er=$("err");er.textContent="";
  if(!DOMAINS.some(d=>e.endsWith(d))){er.textContent="Please use your SRM AP email (ending in @srmap.edu.in).";return}
@@ -115,8 +127,8 @@ function watchMsgs(){if(unM)unM();msgs=[];watching=tid;
 function render(){
  const a=document.activeElement,keep=a&&a.id?{id:a.id,val:a.value,pos:a.selectionStart}:null;
  if(view==="trip"&&U&&P){const t=T.get(tid);if(t&&t.riders.includes(U.uid)&&watching!==tid)watchMsgs()}
- $("app").innerHTML=!U||view==="auth"?authV():view==="verify"?verifyV():view==="list"?listV():view==="post"?postV():tripV();
- $("hb").innerHTML=U?'<button onclick="logout()">Sign out</button>':"";
+ $("app").innerHTML=!U||view==="auth"?authV():view==="verify"?verifyV():view==="list"?listV():view==="post"?postV():view==="profile"?profileV():tripV();
+ $("hb").innerHTML=U&&P?'<button onclick="go(\'profile\')">Profile</button> <button onclick="logout()">Sign out</button>':U?'<button onclick="logout()">Sign out</button>':"";
  if(keep&&$(keep.id)&&["q","msg"].includes(keep.id)){const n=$(keep.id);n.value=keep.val;n.focus();n.setSelectionRange(keep.pos,keep.pos)}
  const c=$("chat");if(c)c.scrollTop=c.scrollHeight}
 const toggleAm=()=>{am=am==='login'?'signup':'login';render()},setQ=x=>{q=x;render()},setMode=x=>{mode=x;render()};
