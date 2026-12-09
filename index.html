@@ -39,8 +39,9 @@ import {getFirestore,doc,setDoc,getDoc,addDoc,updateDoc,collection,query,where,o
 const app=initializeApp({apiKey:"AIzaSyASzn0PEljY2wduPOZ7bPBIJoINbnwsxZo",authDomain:"planning-with-ai-fabbd.firebaseapp.com",projectId:"planning-with-ai-fabbd",storageBucket:"planning-with-ai-fabbd.firebasestorage.app",messagingSenderId:"405028861662",appId:"1:405028861662:web:c51edb25733e44f833344f"});
 const auth=getAuth(app),db=getFirestore(app);
 
-// Allowed email endings. Keep in sync with firestore.rules. REMOVE "@gmail.com" before real launch.
-const DOMAINS=["@gmail.com",".ac.in",".edu.in",".edu"];
+// Only SRM AP emails can sign up. Keep in sync with firestore.rules.
+const DOMAINS=["@srmap.edu.in"];
+const bl=()=>(P&&P.blocked)||[];
 const MODES={Train:"🚆",Bus:"🚌",Flight:"✈️",Cab:"🚗"};
 const $=i=>document.getElementById(i),v=i=>$(i).value.trim();
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -51,16 +52,16 @@ let U=null,P=null,view="auth",am="login",tid=null,q="",mode="All",T=new Map(),R=
 const when=t=>new Date(t.date+"T"+t.time).toLocaleString("en-IN",{weekday:"short",day:"numeric",month:"short",hour:"numeric",minute:"2-digit"});
 const score=u=>{const r=R.filter(x=>x.rateeUid===u);return{n:r.length,a:r.length?r.reduce((s,x)=>s+x.stars,0)/r.length:0}};
 const nmr=(t,u)=>{const s=score(u);return esc(t.names[u]||"?")+(s.n?` ★${s.a.toFixed(1)} (${s.n})`:"")};
-const sim=t=>[...T.values()].filter(o=>{const a=t.to.toLowerCase(),b=o.to.toLowerCase();return o.id!==t.id&&(a.includes(b)||b.includes(a))&&Math.abs(new Date(o.date)-new Date(t.date))<=864e5});
+const sim=t=>[...T.values()].filter(o=>{const a=t.to.toLowerCase(),b=o.to.toLowerCase();return o.id!==t.id&&!bl().includes(o.hostUid)&&(a.includes(b)||b.includes(a))&&Math.abs(new Date(o.date)-new Date(t.date))<=864e5});
 const card=t=>{const mine=t.riders.includes(U.uid),n=mine?sim(t).length:0;
  return`<div class="card click" onclick="go('trip','${t.id}')"><p class="route">${MODES[t.mode]} ${esc(t.from)} → ${esc(t.to)}</p><p class="mut">${when(t)}${t.detail?" · "+esc(t.detail):""}</p><p class="mut">${t.riders.length} going together: ${t.riders.map(u=>nmr(t,u)).join(", ")}</p>${mine?'<span class="badge">You’re in this trip</span>':""}${t.pref==="same"?`<span class="badge">${esc(t.hostGender)} only</span>`:""}${n?`<span class="badge">${n} more going there around then</span>`:""}</div>`};
 
 // ----- Screens -----
-const authV=()=>`<h2>${am==="login"?"Sign in":"Create account"}</h2><div class="card"><label>College email</label><input id="em" type="email"><label>Password (6+ characters)</label><input id="pw" type="password">${am==="signup"?'<label>I am</label><select id="gn"><option>Female</option><option>Male</option><option>Other</option></select>':""}<div class="err" id="err"></div><button class="btn" onclick="doAuth()">${am==="login"?"Sign in":"Create account"}</button><button class="link" onclick="toggleAm()">${am==="login"?"New here? Create an account":"Have an account? Sign in"}</button></div><p class="note">Only verified college emails can use the app. Gender is self-declared.</p>`;
+const authV=()=>`<h2>${am==="login"?"Sign in":"Create account"}</h2><div class="card"><label>College email</label><input id="em" type="email" placeholder="you@srmap.edu.in"><label>Password (6+ characters)</label><input id="pw" type="password">${am==="signup"?'<label>I am</label><select id="gn"><option>Female</option><option>Male</option><option>Other</option></select>':""}<div class="err" id="err"></div><button class="btn" onclick="doAuth()">${am==="login"?"Sign in":"Create account"}</button><button class="link" onclick="toggleAm()">${am==="login"?"New here? Create an account":"Have an account? Sign in"}</button></div><p class="note">Only verified college emails can use the app. Gender is self-declared.</p>`;
 const verifyV=()=>`<h2>Verify your email</h2><div class="card"><p>We sent a link to <b>${esc(U.email)}</b>. Open it, then come back and tap the button.</p><button class="btn" onclick="checkV()">I’ve verified</button><button class="link" onclick="resend()">Send the email again</button><div class="err" id="err"></div></div>`;
 const listV=()=>`<h2>Find a travel buddy</h2><input id="q" placeholder="Where are you going?" value="${esc(q)}" oninput="setQ(this.value)"><div class="chips">${["All",...Object.keys(MODES)].map(m=>`<button class="chip${mode===m?" on":""}" onclick="setMode('${m}')">${MODES[m]||""} ${m}</button>`).join("")}</div><div style="margin-top:12px">${listRows()}</div><button class="btn" onclick="go('post')">+ Post my trip</button>`;
 function listRows(){const td=new Date().toISOString().slice(0,10),s=q.toLowerCase();
- const rs=[...T.values()].filter(t=>(mode==="All"||t.mode===mode)&&(t.date>=td||t.riders.includes(U.uid))&&(t.from+" "+t.to).toLowerCase().includes(s)).sort((a,b)=>(a.date+a.time<b.date+b.time?-1:1));
+ const rs=[...T.values()].filter(t=>(mode==="All"||t.mode===mode)&&(!bl().includes(t.hostUid)||t.riders.includes(U.uid))&&(t.date>=td||t.riders.includes(U.uid))&&(t.from+" "+t.to).toLowerCase().includes(s)).sort((a,b)=>(a.date+a.time<b.date+b.time?-1:1));
  return rs.length?rs.map(card).join(""):'<p class="mut">No trips yet. Post yours and others can find you!</p>'}
 const postV=()=>`<button class="link" onclick="go('list')">← Back</button><h2>Post my trip</h2><div class="card"><div class="row"><div><label>From</label><input id="f" value="Hyderabad"></div><div><label>To (hometown)</label><input id="t"></div></div><div class="row"><div><label>Date</label><input id="d" type="date"></div><div><label>Time</label><input id="tm" type="time"></div></div><label>How are you travelling?</label><select id="m">${Object.keys(MODES).map(m=>`<option>${m}</option>`).join("")}</select><label>Train or bus name (optional)</label><input id="dt"><label>Who can join?</label><select id="pf"><option value="any">Anyone</option><option value="same">Only my gender (${esc(P.gender)})</option></select><div class="err" id="err"></div><button class="btn" onclick="doPost()">Post trip</button></div>`;
 function tripV(){const t=T.get(tid);if(!t)return listV();const mine=t.riders.includes(U.uid),host=t.hostUid===U.uid,td=new Date().toISOString().slice(0,10);
@@ -70,12 +71,13 @@ function tripV(){const t=T.get(tid);if(!t)return listV();const mine=t.riders.inc
  if(others.length){if(t.done||t.date<=td){const my=Object.fromEntries(R.filter(x=>x.tid===tid&&x.raterUid===U.uid).map(x=>[x.rateeUid,x.stars]));
    h+=`<h2>Rate your travel buddies</h2><div class="card">${others.map(u=>`<div class="rate"><span>${esc(t.names[u])}</span><span>${[1,2,3,4,5].map(n=>`<button class="star${my[u]>=n?" on":""}" onclick="rate('${u}',${n})">★</button>`).join("")}</span></div>`).join("")}</div>`}
   else h+='<button class="link" onclick="doneT()">Trip finished? Mark it as done to rate your buddies</button>'}
+ if(others.length)h+=`<h3>Report a problem</h3><div class="card">${others.map(u=>`<div class="rate"><span>${esc(t.names[u])}</span><span><button class="link" onclick="reportU('${u}')">Report</button> · <button class="link" onclick="blockU('${u}')">Block</button></span></div>`).join("")}</div>`;
  const s=sim(t);if(s.length)h+=`<h3>Also going to ${esc(t.to)} around this date</h3>`+s.map(card).join("");
- return h+`<h2>Trip chat</h2><div class="chat" id="chat">${msgs.length?msgs.map(m=>`<div class="msg${m.uid===U.uid?" me":""}"><small>${esc(m.name)}</small>${esc(m.text)}</div>`).join(""):'<p class="mut">No messages yet. Say hi and plan where to meet.</p>'}</div><div class="send"><input id="msg" placeholder="Type a message" onkeydown="if(event.key==='Enter')sendM()"><button class="btn" onclick="sendM()">Send</button></div><p class="note">Safety: meet at the station or bus stop, and share your trip details with family.</p>`}
+ return h+`<h2>Trip chat</h2><div class="chat" id="chat">${msgs.length?msgs.filter(m=>!bl().includes(m.uid)).map(m=>`<div class="msg${m.uid===U.uid?" me":""}"><small>${esc(m.name)}</small>${esc(m.text)}</div>`).join(""):'<p class="mut">No messages yet. Say hi and plan where to meet.</p>'}</div><div class="send"><input id="msg" placeholder="Type a message" onkeydown="if(event.key==='Enter')sendM()"><button class="btn" onclick="sendM()">Send</button></div><p class="note">Safety: meet at the station or bus stop, and share your trip details with family.</p>`}
 
 // ----- Actions -----
 async function doAuth(){const e=v("em").toLowerCase(),p=$("pw").value,er=$("err");er.textContent="";
- if(!DOMAINS.some(d=>e.endsWith(d))){er.textContent="Please use your college email.";return}
+ if(!DOMAINS.some(d=>e.endsWith(d))){er.textContent="Please use your SRM AP email (ending in @srmap.edu.in).";return}
  try{if(am==="signup"){const c=await createUserWithEmailAndPassword(auth,e,p);
    await setDoc(doc(db,"users",c.user.uid),{email:e,name:e.split("@")[0],gender:$("gn").value});await sendEmailVerification(c.user)}
   else await signInWithEmailAndPassword(auth,e,p)}catch(x){er.textContent=x.code||x.message}}
@@ -96,6 +98,9 @@ async function sendM(){const t=v("msg");if(!t)return;$("msg").value="";try{await
 function go(x,id){view=x;if(id)tid=id;if(x!=="trip"&&unM){unM();unM=null;watching=null;msgs=[]}render()}
 const logout=()=>{unsubs.forEach(f=>f());unsubs=[];T=new Map();signOut(auth)};
 
+async function reportU(u){const r=prompt("What happened? Your report goes to the app admin.");if(!r)return;try{await addDoc(collection(db,"reports"),{reporterUid:U.uid,targetUid:u,tid,reason:r.slice(0,500),ts:serverTimestamp()});alert("Thank you. Your report was sent.")}catch(e){fail(e)}}
+async function blockU(u){if(!confirm("Block this person? Their trips and messages will be hidden from you."))return;try{P.blocked=[...new Set([...bl(),u])];await updateDoc(doc(db,"users",U.uid),{blocked:P.blocked});render()}catch(e){fail(e)}}
+
 // ----- Live data -----
 function listen(){unsubs.forEach(f=>f());unsubs=[];const tr=collection(db,"trips");
  const add=(qq,m)=>unsubs.push(onSnapshot(qq,s=>{m.clear();s.forEach(d=>m.set(d.id,{id:d.id,...d.data()}));T=new Map([...m1,...m2,...m3]);render()},fail));
@@ -115,6 +120,6 @@ function render(){
  if(keep&&$(keep.id)&&["q","msg"].includes(keep.id)){const n=$(keep.id);n.value=keep.val;n.focus();n.setSelectionRange(keep.pos,keep.pos)}
  const c=$("chat");if(c)c.scrollTop=c.scrollHeight}
 const toggleAm=()=>{am=am==='login'?'signup':'login';render()},setQ=x=>{q=x;render()},setMode=x=>{mode=x;render()};
-Object.assign(window,{doAuth,checkV,resend,doPost,joinT,leaveT,doneT,rate,sendM,go,logout,render,toggleAm,setQ,setMode});
+Object.assign(window,{doAuth,checkV,resend,doPost,joinT,leaveT,doneT,rate,sendM,go,logout,render,toggleAm,setQ,setMode,reportU,blockU});
 onAuthStateChanged(auth,u=>{U=u;if(!u){view="auth";P=null;return render()}enter()});
 </script></body></html>
